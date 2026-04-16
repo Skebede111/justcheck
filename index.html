@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FileNest — файловый менеджер</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e10;
+    --surface: #17171a;
+    --surface2: #1e1e22;
+    --surface3: #26262c;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --accent: #a78bfa;
+    --accent2: #7c3aed;
+    --accent-dim: rgba(167,139,250,0.12);
+    --text: #f0f0f3;
+    --muted: #888891;
+    --muted2: #555560;
+    --danger: #f87171;
+    --danger-dim: rgba(248,113,113,0.12);
+    --success: #6ee7b7;
+    --warn: #fbbf24;
+    --mono: 'DM Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ─── TOPBAR ─── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 20px;
+    height: 52px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .logo {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .logo span { color: var(--muted); }
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    font-size: 13px;
+    color: var(--muted);
+    overflow: hidden;
+  }
+  .breadcrumb .crumb {
+    cursor: pointer;
+    padding: 3px 7px;
+    border-radius: 5px;
+    white-space: nowrap;
+    transition: all .15s;
+  }
+  .breadcrumb .crumb:hover { background: var(--surface3); color: var(--text); }
+  .breadcrumb .crumb.active { color: var(--text); cursor: default; }
+  .breadcrumb .sep { color: var(--muted2); font-size: 11px; }
+  .topbar-actions { display: flex; gap: 6px; }
+  .tb-btn {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--border2);
+    border-radius: 7px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s;
+    background: transparent;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .tb-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .tb-btn.primary {
+    background: var(--accent2);
+    border-color: var(--accent2);
+    color: #fff;
+  }
+  .tb-btn.primary:hover { background: var(--accent); border-color: var(--accent); }
+  .tb-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+  /* ─── LAYOUT ─── */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ─── SIDEBAR ─── */
+  .sidebar {
+    width: 200px;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+    overflow-y: auto;
+    padding: 12px 8px;
+  }
+  .sidebar-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted2);
+    padding: 0 8px 8px;
+  }
+  .tree-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all .12s;
+    user-select: none;
+  }
+  .tree-item:hover { background: var(--surface3); color: var(--text); }
+  .tree-item.active { background: var(--accent-dim); color: var(--accent); }
+  .tree-item svg { width: 14px; height: 14px; flex-shrink: 0; opacity: .7; }
+  .tree-item .ti-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-item .ti-count {
+    font-size: 10px;
+    background: var(--surface3);
+    padding: 1px 5px;
+    border-radius: 10px;
+    color: var(--muted2);
+  }
+  .sidebar-sep { height: 1px; background: var(--border); margin: 8px 0; }
+  .storage-bar {
+    margin: 12px 8px 0;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .storage-track {
+    height: 3px;
+    background: var(--surface3);
+    border-radius: 3px;
+    margin: 6px 0 4px;
+    overflow: hidden;
+  }
+  .storage-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 3px;
+    transition: width .4s;
+  }
+
+  /* ─── FILE AREA ─── */
+  .file-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    flex: 1;
+    max-width: 280px;
+  }
+  .search-box svg { width: 13px; height: 13px; color: var(--muted2); flex-shrink: 0; }
+  .search-box input {
+    background: none;
+    border: none;
+    outline: none;
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--text);
+    width: 100%;
+  }
+  .search-box input::placeholder { color: var(--muted2); }
+  .view-toggle {
+    display: flex;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .vt-btn {
+    padding: 6px 9px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all .12s;
+  }
+  .vt-btn:hover { background: var(--surface3); color: var(--text); }
+  .vt-btn.active { background: var(--surface3); color: var(--accent); }
+  .vt-btn svg { width: 14px; height: 14px; display: block; }
+  .sort-select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--muted);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .file-grid {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  .file-grid.grid-view {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+    align-content: start;
+  }
+  .file-grid.list-view {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  /* DROP OVERLAY */
+  .drop-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(124,58,237,0.15);
+    border: 2px dashed var(--accent);
+    border-radius: 12px;
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    pointer-events: none;
+  }
+  .drop-overlay.show { display: flex; }
+  .drop-overlay p { font-size: 18px; color: var(--accent); font-weight: 500; }
+
+  /* GRID CARD */
+  .file-card {
+    position: relative;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 12px 12px;
+    cursor: pointer;
+    transition: all .15s;
+    user-select: none;
+    text-align: center;
+  }
+  .file-card:hover {
+    border-color: var(--border2);
+    background: var(--surface3);
+    transform: translateY(-1px);
+  }
+  .file-card.selected { border-color: var(--accent); background: var(--accent-dim); }
+  .file-card .fc-icon {
+    font-size: 32px;
+    margin-bottom: 10px;
+    display: block;
+    line-height: 1;
+  }
+  .file-card .fc-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-bottom: 4px;
+  }
+  .file-card .fc-meta {
+    font-size: 10px;
+    color: var(--muted2);
+    font-family: var(--mono);
+  }
+  .file-card .fc-menu-btn {
+    position: absolute;
+    top: 6px; right: 6px;
+    width: 22px; height: 22px;
+    border-radius: 5px;
+    background: none;
+    border: none;
+    color: var(--muted2);
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    transition: all .12s;
+  }
+  .file-card:hover .fc-menu-btn { display: flex; }
+  .file-card .fc-menu-btn:hover { background: var(--surface); color: var(--text); }
+
+  /* LIST ITEM */
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all .12s;
+    user-select: none;
+  }
+  .file-row:hover { background: var(--surface2); }
+  .file-row.selected { background: var(--accent-dim); }
+  .file-row .fr-icon { font-size: 18px; line-height: 1; flex-shrink: 0; }
+  .file-row .fr-name { flex: 1; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-row .fr-type { width: 80px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .file-row .fr-size { width: 70px; font-size: 11px; color: var(--muted); font-family: var(--mono); text-align: right; }
+  .file-row .fr-date { width: 120px; font-size: 11px; color: var(--muted2); font-family: var(--mono); text-align: right; }
+  .file-row .fr-actions { display: none; gap: 4px; }
+  .file-row:hover .fr-actions { display: flex; }
+  .icon-btn {
+    width: 26px; height: 26px;
+    border: none; border-radius: 5px;
+    background: none; color: var(--muted);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all .12s;
+  }
+  .icon-btn:hover { background: var(--surface3); color: var(--text); }
+  .icon-btn.danger:hover { background: var(--danger-dim); color: var(--danger); }
+  .icon-btn svg { width: 13px; height: 13px; }
+
+  .list-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted2);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  .list-header .fr-name { flex: 1; }
+  .list-header .fr-type { width: 80px; }
+  .list-header .fr-size { width: 70px; text-align: right; }
+  .list-header .fr-date { width: 120px; text-align: right; }
+
+  /* EMPTY STATE */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 12px;
+    color: var(--muted2);
+    text-align: center;
+    padding: 2rem;
+  }
+  .empty-state .es-icon { font-size: 48px; opacity: .4; }
+  .empty-state p { font-size: 14px; line-height: 1.6; }
+  .empty-state small { font-size: 12px; }
+
+  /* ─── MODAL ─── */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.6);
+    backdrop-filter: blur(4px);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: fadeIn .15s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 14px;
+    padding: 24px;
+    width: 420px;
+    max-width: 90vw;
+    animation: slideUp .15s ease;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  @keyframes slideUp { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+  .modal label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; font-weight: 500; }
+  .modal input, .modal textarea, .modal select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-family: var(--sans);
+    font-size: 14px;
+    color: var(--text);
+    outline: none;
+    transition: border-color .15s;
+    margin-bottom: 14px;
+  }
+  .modal input:focus, .modal textarea:focus { border-color: var(--accent); }
+  .modal textarea {
+    font-family: var(--mono);
+    font-size: 13px;
+    resize: vertical;
+    min-height: 160px;
+  }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+  .modal-btn {
+    padding: 8px 18px;
+    border-radius: 8px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid var(--border2);
+    background: none;
+    color: var(--muted);
+    transition: all .12s;
+  }
+  .modal-btn:hover { background: var(--surface3); color: var(--text); }
+  .modal-btn.confirm {
+    background: var(--accent2);
+    border-color: var(--accent2);
+    color: #fff;
+  }
+  .modal-btn.confirm:hover { background: var(--accent); border-color: var(--accent); }
+  .modal-btn.danger-btn {
+    background: #7f1d1d;
+    border-color: #7f1d1d;
+    color: var(--danger);
+  }
+  .modal-btn.danger-btn:hover { background: #991b1b; }
+  .type-picker {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .type-opt {
+    flex: 1;
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 10px 8px;
+    text-align: center;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all .12s;
+    color: var(--muted);
+  }
+  .type-opt:hover { border-color: var(--border2); background: var(--surface2); }
+  .type-opt.selected { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+  .type-opt .to-icon { font-size: 24px; display: block; margin-bottom: 6px; }
+
+  /* ─── EDITOR ─── */
+  .editor-panel {
+    width: 0;
+    overflow: hidden;
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    transition: width .2s ease;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .editor-panel.open { width: 400px; }
+  .editor-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .editor-header h3 {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  .editor-header h3 span { color: var(--text); }
+  .editor-body {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .editor-body textarea {
+    flex: 1;
+    background: var(--bg);
+    border: none;
+    outline: none;
+    padding: 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text);
+    resize: none;
+    width: 100%;
+  }
+  .editor-footer {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted2);
+    font-family: var(--mono);
+  }
+  .editor-footer span { flex: 1; }
+
+  /* CONTEXT MENU */
+  .ctx-menu {
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 9px;
+    padding: 5px;
+    z-index: 300;
+    min-width: 160px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+    animation: fadeIn .1s ease;
+  }
+  .ctx-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all .1s;
+  }
+  .ctx-item:hover { background: var(--surface2); color: var(--text); }
+  .ctx-item.danger:hover { background: var(--danger-dim); color: var(--danger); }
+  .ctx-item svg { width: 13px; height: 13px; flex-shrink: 0; }
+  .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+  /* TOAST */
+  .toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 400;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 9px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--text);
+    box-shadow: 0 4px 20px rgba(0,0,0,.3);
+    animation: toastIn .2s ease;
+    min-width: 220px;
+  }
+  @keyframes toastIn { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  .toast.success { border-color: rgba(110,231,183,.3); }
+  .toast.error { border-color: rgba(248,113,113,.3); }
+  .toast .t-dot {
+    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+    background: var(--success);
+  }
+  .toast.error .t-dot { background: var(--danger); }
+
+  /* Progress */
+  .progress-item {
+    margin: 4px 0 10px;
+    font-size: 11px;
+    color: var(--muted2);
+  }
+  .progress-track {
+    height: 2px;
+    background: var(--surface3);
+    border-radius: 2px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .progress-fill-bar {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width .2s;
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted2); }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">file<span>nest</span></div>
+  <div class="breadcrumb" id="breadcrumb"></div>
+  <div class="topbar-actions">
+    <button class="tb-btn" onclick="showModal('upload')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 11V3m-4 4 4-4 4 4"/><path d="M2 13h12"/></svg>
+      Загрузить
+    </button>
+    <button class="tb-btn" onclick="showModal('newFolder')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 4.5A1.5 1.5 0 0 1 2.5 3H6l2 2h5.5A1.5 1.5 0 0 1 15 6.5v6A1.5 1.5 0 0 1 13.5 14h-11A1.5 1.5 0 0 1 1 12.5v-8Z"/></svg>
+      Папка
+    </button>
+    <button class="tb-btn primary" onclick="showModal('newFile')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 2H3.5A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14h9A1.5 1.5 0 0 0 14 12.5V7M9 2l5 5M9 2v4a1 1 0 0 0 1 1h4"/></svg>
+      Новый файл
+    </button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-label">Место хранения</div>
+    <div class="tree-item active" onclick="goRoot()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="2" width="14" height="12" rx="1.5"/><path d="M5 2v12M1 6h14"/></svg>
+      <span class="ti-name">Все файлы</span>
+      <span class="ti-count" id="totalCount">0</span>
+    </div>
+    <div class="sidebar-sep"></div>
+    <div class="sidebar-label">Быстрый доступ</div>
+    <div class="tree-item" onclick="filterByType('folder')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 4.5A1.5 1.5 0 0 1 2.5 3H6l2 2h5.5A1.5 1.5 0 0 1 15 6.5v6A1.5 1.5 0 0 1 13.5 14h-11A1.5 1.5 0 0 1 1 12.5v-8Z"/></svg>
+      <span class="ti-name">Папки</span>
+    </div>
+    <div class="tree-item" onclick="filterByType('image')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="2" width="14" height="12" rx="1.5"/><circle cx="5.5" cy="6" r="1.5"/><path d="m1 11 4-4 3 3 2-2 5 5"/></svg>
+      <span class="ti-name">Изображения</span>
+    </div>
+    <div class="tree-item" onclick="filterByType('text')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 2H3.5A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14h9A1.5 1.5 0 0 0 14 12.5V7M9 2l5 5M9 2v4a1 1 0 0 0 1 1h4"/><path d="M5 9h4M5 11.5h6"/></svg>
+      <span class="ti-name">Документы</span>
+    </div>
+    <div class="tree-item" onclick="filterByType('other')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 2H3.5A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14h9A1.5 1.5 0 0 0 14 12.5V7M9 2l5 5M9 2v4a1 1 0 0 0 1 1h4"/></svg>
+      <span class="ti-name">Прочее</span>
+    </div>
+    <div class="sidebar-sep"></div>
+    <div class="storage-bar">
+      <div style="display:flex;justify-content:space-between"><span>Хранилище</span><span id="storageText">0 B</span></div>
+      <div class="storage-track"><div class="storage-fill" id="storageFill" style="width:0%"></div></div>
+      <div style="color:var(--muted2);font-size:10px">Браузерное хранилище</div>
+    </div>
+  </div>
+
+  <!-- FILE AREA -->
+  <div class="file-area" id="fileArea">
+    <div class="toolbar">
+      <div class="search-box">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6.5" cy="6.5" r="4"/><path d="m10.5 10.5 3 3"/></svg>
+        <input type="text" placeholder="Поиск файлов..." id="searchInput" oninput="renderFiles()">
+      </div>
+      <div style="flex:1"></div>
+      <div class="view-toggle">
+        <button class="vt-btn active" id="gridBtn" onclick="setView('grid')">
+          <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+        </button>
+        <button class="vt-btn" id="listBtn" onclick="setView('list')">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10"/></svg>
+        </button>
+      </div>
+      <select class="sort-select" onchange="sortFiles(this.value)">
+        <option value="name">По имени</option>
+        <option value="date">По дате</option>
+        <option value="size">По размеру</option>
+        <option value="type">По типу</option>
+      </select>
+    </div>
+
+    <div style="position:relative;flex:1;overflow:hidden;display:flex;flex-direction:column">
+      <div class="drop-overlay" id="dropOverlay">
+        <div style="font-size:48px">⬆</div>
+        <p>Отпустите для загрузки</p>
+      </div>
+      <div class="file-grid grid-view" id="fileGrid"></div>
+    </div>
+  </div>
+
+  <!-- EDITOR -->
+  <div class="editor-panel" id="editorPanel">
+    <div class="editor-header">
+      <h3 id="editorTitle"><span>Выберите файл</span></h3>
+      <button class="tb-btn" onclick="saveEditor()" id="saveBtn" style="font-size:11px;padding:5px 10px">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:12px;height:12px"><path d="M13 13H3a1 1 0 0 1-1-1V4l3-1h7l2 2v7a1 1 0 0 1-1 1Z"/><path d="M5 13V8h6v5M6 3v2h4V3"/></svg>
+        Сохранить
+      </button>
+      <button class="icon-btn" onclick="closeEditor()">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+    <div class="editor-body">
+      <textarea id="editorContent" placeholder="Начните писать..."></textarea>
+    </div>
+    <div class="editor-footer">
+      <span id="editorStats">0 символов</span>
+      <span id="editorStatus" style="color:var(--warn)">не сохранено</span>
+    </div>
+  </div>
+</div>
+
+<!-- MODALS -->
+<div id="modalContainer"></div>
+
+<!-- CONTEXT MENU -->
+<div class="ctx-menu" id="ctxMenu" style="display:none"></div>
+
+<!-- TOASTS -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- HIDDEN INPUT -->
+<input type="file" id="hiddenFileInput" multiple style="display:none">
+
+<script>
+// ─── STATE ───
+let fs = {};        // filesystem: path -> {type, name, content, size, date, children}
+let cwd = '/';      // current working dir
+let viewMode = 'grid';
+let sortBy = 'name';
+let filterType = null;
+let editingFile = null;
+let ctxTarget = null;
+let editorDirty = false;
+
+// ─── INIT ───
+function init() {
+  loadFS();
+  if (!fs['/']) {
+    fs['/'] = { type: 'folder', name: 'root', children: [], date: Date.now() };
+    // Demo files
+    createNode('/', 'folder', 'Проекты', '');
+    createNode('/Проекты/', 'folder', 'Сайт', '');
+    createNode('/Проекты/Сайт/', 'file', 'index.html', '<!DOCTYPE html>\n<html>\n<head><title>Мой сайт</title></head>\n<body>\n  <h1>Привет, мир!</h1>\n</body>\n</html>');
+    createNode('/Проекты/Сайт/', 'file', 'style.css', 'body {\n  font-family: sans-serif;\n  margin: 0;\n  padding: 20px;\n}');
+    createNode('/Проекты/', 'file', 'README.md', '# Мой проект\n\nОписание проекта...');
+    createNode('/', 'folder', 'Фотографии', '');
+    createNode('/', 'file', 'заметки.txt', 'Мои заметки:\n\n1. Купить продукты\n2. Позвонить маме\n3. Закончить проект');
+    saveFS();
+  }
+  renderBreadcrumb();
+  renderFiles();
+  renderSidebar();
+  setupDropZone();
+  setupContextMenu();
+}
+
+// ─── FS STORAGE ───
+function saveFS() {
+  try {
+    // Save without file blobs (only text content)
+    const serializable = {};
+    for (const [k, v] of Object.entries(fs)) {
+      serializable[k] = { ...v };
+      if (v.blob) delete serializable[k].blob;
+    }
+    localStorage.setItem('filenest_fs', JSON.stringify(serializable));
+  } catch(e) { toast('Хранилище переполнено!', 'error'); }
+}
+
+function loadFS() {
+  try {
+    const data = localStorage.getItem('filenest_fs');
+    if (data) fs = JSON.parse(data);
+  } catch(e) { fs = {}; }
+}
+
+// ─── FS OPERATIONS ───
+function normPath(p) {
+  if (!p.endsWith('/')) p += '/';
+  return p;
+}
+
+function createNode(parentPath, type, name, content) {
+  parentPath = normPath(parentPath);
+  const path = parentPath === '/' ? '/' + name + (type === 'folder' ? '/' : '') 
+                                  : parentPath + name + (type === 'folder' ? '/' : '');
+  if (fs[path]) return null;
+  
+  const node = {
+    type, name, content: content || '',
+    size: content ? new Blob([content]).size : 0,
+    date: Date.now(),
+    children: type === 'folder' ? [] : undefined
+  };
+  fs[path] = node;
+
+  // Register in parent
+  if (fs[parentPath]) {
+    if (!fs[parentPath].children) fs[parentPath].children = [];
+    fs[parentPath].children.push(path);
+  }
+  saveFS();
+  return path;
+}
+
+function deleteNode(path) {
+  // Delete children recursively
+  if (fs[path] && fs[path].children) {
+    [...(fs[path].children || [])].forEach(deleteNode);
+  }
+  // Remove from parent
+  const parentPath = getParentPath(path);
+  if (fs[parentPath] && fs[parentPath].children) {
+    fs[parentPath].children = fs[parentPath].children.filter(c => c !== path);
+  }
+  delete fs[path];
+  saveFS();
+}
+
+function renameNode(oldPath, newName) {
+  const node = fs[oldPath];
+  if (!node) return;
+  const parentPath = getParentPath(oldPath);
+  const newPath = parentPath + newName + (node.type === 'folder' ? '/' : '');
+  
+  // Move all children
+  if (node.children) {
+    const newChildren = node.children.map(childPath => {
+      const childRelative = childPath.slice(oldPath.length);
+      const newChildPath = newPath + childRelative;
+      fs[newChildPath] = fs[childPath];
+      delete fs[childPath];
+      return newChildPath;
+    });
+    node.children = newChildren;
+  }
+  
+  fs[newPath] = { ...node, name: newName };
+  delete fs[oldPath];
+  
+  if (fs[parentPath] && fs[parentPath].children) {
+    fs[parentPath].children = fs[parentPath].children.map(c => c === oldPath ? newPath : c);
+  }
+  saveFS();
+  return newPath;
+}
+
+function getParentPath(path) {
+  if (path === '/') return '/';
+  const stripped = path.endsWith('/') ? path.slice(0, -1) : path;
+  const lastSlash = stripped.lastIndexOf('/');
+  return lastSlash === 0 ? '/' : stripped.slice(0, lastSlash + 1);
+}
+
+function getChildren(path) {
+  path = normPath(path);
+  const node = fs[path];
+  if (!node || !node.children) return [];
+  return node.children.map(p => ({ path: p, ...fs[p] })).filter(Boolean);
+}
+
+function getAllFiles() {
+  return Object.entries(fs)
+    .filter(([p, n]) => p !== '/')
+    .map(([path, node]) => ({ path, ...node }));
+}
+
+// ─── NAVIGATION ───
+function navigate(path) {
+  cwd = normPath(path);
+  filterType = null;
+  document.getElementById('searchInput').value = '';
+  renderBreadcrumb();
+  renderFiles();
+  renderSidebar();
+}
+
+function goRoot() {
+  filterType = null;
+  navigate('/');
+}
+
+function filterByType(type) {
+  filterType = type;
+  renderFiles();
+}
+
+// ─── BREADCRUMB ───
+function renderBreadcrumb() {
+  const bc = document.getElementById('breadcrumb');
+  const parts = cwd === '/' ? [] : cwd.slice(1, -1).split('/');
+  let html = `<span class="crumb ${cwd === '/' ? 'active' : ''}" onclick="navigate('/')">Корень</span>`;
+  let built = '/';
+  parts.forEach((p, i) => {
+    built += p + '/';
+    const path = built;
+    html += `<span class="sep">›</span><span class="crumb ${i === parts.length-1 ? 'active' : ''}" onclick="navigate('${path}')">${p}</span>`;
+  });
+  bc.innerHTML = html;
+}
+
+// ─── RENDER FILES ───
+function renderFiles() {
+  const grid = document.getElementById('fileGrid');
+  const search = document.getElementById('searchInput').value.toLowerCase();
+
+  let items;
+  if (filterType) {
+    items = getAllFiles().filter(f => {
+      if (filterType === 'folder') return f.type === 'folder';
+      if (filterType === 'image') return /\.(png|jpg|jpeg|gif|svg|webp)$/i.test(f.name);
+      if (filterType === 'text') return /\.(txt|md|html|css|js|json|csv|xml)$/i.test(f.name);
+      if (filterType === 'other') return f.type !== 'folder' && !/\.(png|jpg|jpeg|gif|svg|webp|txt|md|html|css|js|json|csv|xml)$/i.test(f.name);
+      return true;
+    });
+  } else {
+    items = getChildren(cwd);
+  }
+
+  if (search) items = items.filter(f => f.name.toLowerCase().includes(search));
+  items = sortItems(items);
+
+  document.getElementById('totalCount').textContent = getAllFiles().filter(f => f.type !== 'folder').length;
+  updateStorage();
+
+  if (!items.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="es-icon">${search ? '🔍' : '📂'}</div><p>${search ? 'Ничего не найдено по запросу «'+search+'»' : 'Папка пуста'}</p><small>${search ? '' : 'Перетащите файлы или создайте новый'}</small></div>`;
+    return;
+  }
+
+  if (viewMode === 'grid') {
+    grid.className = 'file-grid grid-view';
+    grid.innerHTML = items.map(item => gridCard(item)).join('');
+  } else {
+    grid.className = 'file-grid list-view';
+    grid.innerHTML = `<div class="list-header"><span style="width:28px"></span><span class="fr-name">Имя</span><span class="fr-type">Тип</span><span class="fr-size">Размер</span><span class="fr-date">Дата</span></div>` +
+      items.map(item => listRow(item)).join('');
+  }
+}
+
+function sortItems(items) {
+  return [...items].sort((a, b) => {
+    if (a.type === 'folder' && b.type !== 'folder') return -1;
+    if (b.type === 'folder' && a.type !== 'folder') return 1;
+    if (sortBy === 'name') return a.name.localeCompare(b.name, 'ru');
+    if (sortBy === 'date') return b.date - a.date;
+    if (sortBy === 'size') return b.size - a.size;
+    if (sortBy === 'type') return getExt(a.name).localeCompare(getExt(b.name));
+    return 0;
+  });
+}
+
+function getExt(name) {
+  const parts = name.split('.');
+  return parts.length > 1 ? parts.pop().toLowerCase() : '';
+}
+
+function getIcon(item) {
+  if (item.type === 'folder') return '📁';
+  const ext = getExt(item.name);
+  const icons = {
+    html:'🌐', css:'🎨', js:'⚡', ts:'⚡', json:'📋', md:'📝',
+    txt:'📄', pdf:'📕', png:'🖼', jpg:'🖼', jpeg:'🖼', gif:'🖼',
+    svg:'🎭', mp4:'🎬', mp3:'🎵', wav:'🎵', zip:'📦', rar:'📦',
+    py:'🐍', rb:'💎', php:'🐘', java:'☕', cpp:'⚙', c:'⚙',
+    sql:'🗃', xml:'📋', csv:'📊', sh:'💻', bat:'💻'
+  };
+  return icons[ext] || '📄';
+}
+
+function fmtSize(b) {
+  if (!b) return '—';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+function fmtDate(ts) {
+  return new Date(ts).toLocaleDateString('ru-RU', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+function gridCard(item) {
+  return `<div class="file-card" onclick="handleClick('${escapePath(item.path)}')" oncontextmenu="showCtx(event,'${escapePath(item.path)}')">
+    <span class="fc-icon">${getIcon(item)}</span>
+    <div class="fc-name">${item.name}</div>
+    <div class="fc-meta">${item.type === 'folder' ? (item.children?.length||0)+' эл.' : fmtSize(item.size)}</div>
+    <button class="fc-menu-btn" onclick="showCtx(event,'${escapePath(item.path)}',true)">⋯</button>
+  </div>`;
+}
+
+function listRow(item) {
+  const ext = item.type === 'folder' ? 'папка' : (getExt(item.name) || 'файл');
+  return `<div class="file-row" onclick="handleClick('${escapePath(item.path)}')" oncontextmenu="showCtx(event,'${escapePath(item.path)}')">
+    <span class="fr-icon">${getIcon(item)}</span>
+    <span class="fr-name">${item.name}</span>
+    <span class="fr-type">${ext}</span>
+    <span class="fr-size">${item.type === 'folder' ? '—' : fmtSize(item.size)}</span>
+    <span class="fr-date">${fmtDate(item.date)}</span>
+    <div class="fr-actions">
+      ${item.type !== 'folder' ? `<button class="icon-btn" title="Редактировать" onclick="openEditor('${escapePath(item.path)}');event.stopPropagation()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 2l3 3-9 9H2v-3L11 2Z"/></svg></button>` : ''}
+      <button class="icon-btn" title="Переименовать" onclick="showModal('rename','${escapePath(item.path)}');event.stopPropagation()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h12M8 2l6 6-6 6"/></svg></button>
+      <button class="icon-btn danger" title="Удалить" onclick="confirmDelete('${escapePath(item.path)}');event.stopPropagation()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10"/></svg></button>
+    </div>
+  </div>`;
+}
+
+function escapePath(p) { return p.replace(/'/g, "\\'"); }
+
+function handleClick(path) {
+  const node = fs[path];
+  if (!node) return;
+  if (node.type === 'folder') navigate(path);
+  else openEditor(path);
+}
+
+// ─── EDITOR ───
+function openEditor(path) {
+  const node = fs[path];
+  if (!node) return;
+  editingFile = path;
+  const panel = document.getElementById('editorPanel');
+  panel.classList.add('open');
+  document.getElementById('editorTitle').innerHTML = `<span style="color:var(--muted)">${getIcon(node)} </span><span>${node.name}</span>`;
+  const ta = document.getElementById('editorContent');
+  ta.value = node.content || '';
+  editorDirty = false;
+  updateEditorStats();
+  ta.oninput = () => { editorDirty = true; updateEditorStats(); document.getElementById('editorStatus').style.color = 'var(--warn)'; document.getElementById('editorStatus').textContent = 'не сохранено'; };
+}
+
+function closeEditor() {
+  document.getElementById('editorPanel').classList.remove('open');
+  editingFile = null;
+}
+
+function saveEditor() {
+  if (!editingFile) return;
+  const content = document.getElementById('editorContent').value;
+  fs[editingFile].content = content;
+  fs[editingFile].size = new Blob([content]).size;
+  fs[editingFile].date = Date.now();
+  saveFS();
+  editorDirty = false;
+  document.getElementById('editorStatus').style.color = 'var(--success)';
+  document.getElementById('editorStatus').textContent = 'сохранено';
+  renderFiles();
+  toast('Файл сохранён', 'success');
+}
+
+function updateEditorStats() {
+  const val = document.getElementById('editorContent').value;
+  document.getElementById('editorStats').textContent = val.length + ' симв · ' + val.split('\n').length + ' строк';
+}
+
+// ─── MODALS ───
+function showModal(type, targetPath) {
+  const mc = document.getElementById('modalContainer');
+  let html = '';
+
+  if (type === 'newFile') {
+    html = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal">
+      <h2>✨ Новый файл</h2>
+      <label>Имя файла</label>
+      <input type="text" id="mi_name" placeholder="script.js" autofocus>
+      <label>Расширение</label>
+      <div class="type-picker">
+        ${[['txt','📄','Текст'],['md','📝','Markdown'],['html','🌐','HTML'],['css','🎨','CSS'],['js','⚡','JS'],['json','📋','JSON']].map(([e,ic,l])=>
+          `<div class="type-opt ${e==='txt'?'selected':''}" onclick="pickExt('${e}',this)">${ic}<br><small>${l}</small></div>`).join('')}
+      </div>
+      <label>Начальный контент (необязательно)</label>
+      <textarea id="mi_content" placeholder="// Начало файла..."></textarea>
+      <div class="modal-actions">
+        <button class="modal-btn" onclick="closeModal()">Отмена</button>
+        <button class="modal-btn confirm" onclick="doNewFile()">Создать</button>
+      </div>
+    </div></div>`;
+  }
+  else if (type === 'newFolder') {
+    html = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal">
+      <h2>📁 Новая папка</h2>
+      <label>Название папки</label>
+      <input type="text" id="mi_name" placeholder="Моя папка" autofocus>
+      <div class="modal-actions">
+        <button class="modal-btn" onclick="closeModal()">Отмена</button>
+        <button class="modal-btn confirm" onclick="doNewFolder()">Создать</button>
+      </div>
+    </div></div>`;
+  }
+  else if (type === 'rename' && targetPath) {
+    const name = fs[targetPath]?.name || '';
+    html = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal">
+      <h2>✏️ Переименовать</h2>
+      <label>Новое имя</label>
+      <input type="text" id="mi_name" value="${name}" autofocus>
+      <div class="modal-actions">
+        <button class="modal-btn" onclick="closeModal()">Отмена</button>
+        <button class="modal-btn confirm" onclick="doRename('${escapePath(targetPath)}')">Сохранить</button>
+      </div>
+    </div></div>`;
+  }
+  else if (type === 'delete' && targetPath) {
+    const name = fs[targetPath]?.name || '';
+    html = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal">
+      <h2>🗑 Удалить</h2>
+      <p style="font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:16px">Вы уверены, что хотите удалить <strong style="color:var(--text)">${name}</strong>?${fs[targetPath]?.type==='folder'?' Все содержимое будет удалено.':''}</p>
+      <div class="modal-actions">
+        <button class="modal-btn" onclick="closeModal()">Отмена</button>
+        <button class="modal-btn danger-btn" onclick="doDelete('${escapePath(targetPath)}')">Удалить</button>
+      </div>
+    </div></div>`;
+  }
+  else if (type === 'upload') {
+    html = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal">
+      <h2>⬆ Загрузить файлы</h2>
+      <div style="border:1.5px dashed var(--border2);border-radius:10px;padding:2rem;text-align:center;cursor:pointer;margin-bottom:16px" onclick="document.getElementById('hiddenFileInput').click()">
+        <div style="font-size:36px;margin-bottom:8px">📂</div>
+        <p style="font-size:14px;color:var(--muted)">Нажмите или перетащите файлы</p>
+        <small style="color:var(--muted2)">Поддерживаются любые файлы</small>
+      </div>
+      <div id="uploadList" style="display:flex;flex-direction:column;gap:4px;max-height:150px;overflow-y:auto"></div>
+      <div class="modal-actions">
+        <button class="modal-btn" onclick="closeModal()">Готово</button>
+      </div>
+    </div></div>`;
+  }
+
+  mc.innerHTML = html;
+  mc.querySelector('input')?.focus();
+
+  if (type === 'upload') {
+    const inp = document.getElementById('hiddenFileInput');
+    inp.onchange = (e) => handleFileUpload(e.target.files);
+  }
+}
+
+function pickExt(ext, el) {
+  document.querySelectorAll('.type-opt').forEach(e => e.classList.remove('selected'));
+  el.classList.add('selected');
+  const nameInput = document.getElementById('mi_name');
+  const current = nameInput.value;
+  const dot = current.lastIndexOf('.');
+  nameInput.value = (dot > 0 ? current.slice(0, dot) : current || 'новый_файл') + '.' + ext;
+}
+
+function doNewFile() {
+  let name = document.getElementById('mi_name').value.trim();
+  if (!name) return toast('Введите имя файла', 'error');
+  const content = document.getElementById('mi_content').value;
+  if (name.indexOf('.') === -1) {
+    const sel = document.querySelector('.type-opt.selected');
+    if (sel) name += '.' + sel.getAttribute('onclick').match(/'([^']+)'/)[1];
+  }
+  if (fs[normPath(cwd) === '/' ? '/' + name : normPath(cwd) + name]) return toast('Файл уже существует', 'error');
+  const path = createNode(cwd, 'file', name, content);
+  closeModal();
+  renderFiles();
+  toast('Файл создан: ' + name, 'success');
+  if (path) openEditor(path);
+}
+
+function doNewFolder() {
+  const name = document.getElementById('mi_name').value.trim();
+  if (!name) return toast('Введите название папки', 'error');
+  createNode(cwd, 'folder', name, '');
+  closeModal();
+  renderFiles();
+  renderSidebar();
+  toast('Папка создана: ' + name, 'success');
+}
+
+function doRename(path) {
+  const name = document.getElementById('mi_name').value.trim();
+  if (!name) return toast('Введите имя', 'error');
+  renameNode(path, name);
+  closeModal();
+  renderFiles();
+  renderSidebar();
+  toast('Переименовано в: ' + name, 'success');
+}
+
+function doDelete(path) {
+  const name = fs[path]?.name;
+  if (editingFile === path) closeEditor();
+  deleteNode(path);
+  closeModal();
+  renderFiles();
+  renderSidebar();
+  toast('Удалено: ' + name, 'success');
+}
+
+function confirmDelete(path) { showModal('delete', path); }
+
+function closeModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('modalContainer').innerHTML = '';
+}
+
+// ─── FILE UPLOAD ───
+function handleFileUpload(files) {
+  const list = document.getElementById('uploadList');
+  Array.from(files).forEach(file => {
+    const reader = new FileReader();
+    const div = document.createElement('div');
+    div.className = 'progress-item';
+    div.innerHTML = `<span>${file.name} (${fmtSize(file.size)})</span><div class="progress-track"><div class="progress-fill-bar" style="width:0%"></div></div>`;
+    if (list) list.appendChild(div);
+
+    reader.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = (e.loaded / e.total * 100).toFixed(0);
+        div.querySelector('.progress-fill-bar').style.width = pct + '%';
+      }
+    };
+    reader.onload = (e) => {
+      div.querySelector('.progress-fill-bar').style.width = '100%';
+      div.querySelector('.progress-fill-bar').style.background = 'var(--success)';
+      const isText = file.type.startsWith('text/') || /\.(txt|md|html|css|js|ts|json|xml|csv|svg|sh|py|rb|php)$/i.test(file.name);
+      const content = isText ? e.target.result : '[Двоичный файл: ' + fmtSize(file.size) + ']';
+      // Store original for blobs
+      createNode(cwd, 'file', file.name, content);
+      fs[normPath(cwd) === '/' ? '/' + file.name : normPath(cwd) + file.name].size = file.size;
+      saveFS();
+      renderFiles();
+      toast('Загружен: ' + file.name, 'success');
+    };
+    if (file.type.startsWith('text/') || /\.(txt|md|html|css|js|ts|json|xml|csv|svg|sh|py|rb|php)$/i.test(file.name)) {
+      reader.readAsText(file);
+    } else {
+      reader.readAsArrayBuffer(file);
+    }
+  });
+  document.getElementById('hiddenFileInput').value = '';
+}
+
+// ─── DRAG & DROP ───
+function setupDropZone() {
+  const area = document.getElementById('fileArea');
+  const overlay = document.getElementById('dropOverlay');
+  let dragCnt = 0;
+  area.addEventListener('dragenter', e => { e.preventDefault(); dragCnt++; overlay.classList.add('show'); });
+  area.addEventListener('dragleave', () => { dragCnt--; if (dragCnt <= 0) { dragCnt = 0; overlay.classList.remove('show'); } });
+  area.addEventListener('dragover', e => e.preventDefault());
+  area.addEventListener('drop', e => {
+    e.preventDefault(); dragCnt = 0; overlay.classList.remove('show');
+    if (e.dataTransfer.files.length) handleFileUpload(e.dataTransfer.files);
+  });
+}
+
+// ─── CONTEXT MENU ───
+function setupContextMenu() {
+  document.addEventListener('click', () => { document.getElementById('ctxMenu').style.display = 'none'; });
+  document.addEventListener('contextmenu', e => {
+    if (!e.target.closest('.file-card, .file-row')) document.getElementById('ctxMenu').style.display = 'none';
+  });
+}
+
+function showCtx(e, path, fromBtn) {
+  e.preventDefault(); e.stopPropagation();
+  ctxTarget = path;
+  const node = fs[path];
+  if (!node) return;
+  const menu = document.getElementById('ctxMenu');
+  let items = [];
+  if (node.type === 'folder') {
+    items.push(`<div class="ctx-item" onclick="navigate('${escapePath(path)}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 4.5A1.5 1.5 0 0 1 2.5 3H6l2 2h5.5A1.5 1.5 0 0 1 15 6.5v6A1.5 1.5 0 0 1 13.5 14h-11A1.5 1.5 0 0 1 1 12.5v-8Z"/></svg>Открыть</div>`);
+  } else {
+    items.push(`<div class="ctx-item" onclick="openEditor('${escapePath(path)}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 2l3 3-9 9H2v-3L11 2Z"/></svg>Редактировать</div>`);
+    items.push(`<div class="ctx-item" onclick="downloadFile('${escapePath(path)}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v8M4 8l4 4 4-4M2 13h12"/></svg>Скачать</div>`);
+  }
+  items.push(`<div class="ctx-sep"></div>`);
+  items.push(`<div class="ctx-item" onclick="showModal('rename','${escapePath(path)}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 2l3 3-9 9H2v-3L11 2Z"/></svg>Переименовать</div>`);
+  items.push(`<div class="ctx-sep"></div>`);
+  items.push(`<div class="ctx-item danger" onclick="confirmDelete('${escapePath(path)}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10"/></svg>Удалить</div>`);
+
+  menu.innerHTML = items.join('');
+  menu.style.display = 'block';
+  const x = Math.min(e.clientX, window.innerWidth - 180);
+  const y = Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 20);
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+}
+
+function downloadFile(path) {
+  const node = fs[path];
+  if (!node) return;
+  const blob = new Blob([node.content || ''], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = node.name; a.click();
+  URL.revokeObjectURL(url);
+  toast('Скачивание: ' + node.name, 'success');
+}
+
+// ─── VIEW / SORT ───
+function setView(mode) {
+  viewMode = mode;
+  document.getElementById('gridBtn').classList.toggle('active', mode === 'grid');
+  document.getElementById('listBtn').classList.toggle('active', mode === 'list');
+  renderFiles();
+}
+
+function sortFiles(val) { sortBy = val; renderFiles(); }
+
+// ─── SIDEBAR ───
+function renderSidebar() {
+  // count items per type
+}
+
+// ─── STORAGE ───
+function updateStorage() {
+  try {
+    const used = new Blob([localStorage.getItem('filenest_fs') || '']).size;
+    const max = 5 * 1024 * 1024;
+    const pct = Math.min(used / max * 100, 100).toFixed(1);
+    document.getElementById('storageText').textContent = fmtSize(used);
+    document.getElementById('storageFill').style.width = pct + '%';
+  } catch(e) {}
+}
+
+// ─── TOAST ───
+function toast(msg, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const div = document.createElement('div');
+  div.className = 'toast ' + type;
+  div.innerHTML = `<div class="t-dot"></div>${msg}`;
+  container.appendChild(div);
+  setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity .3s'; setTimeout(() => div.remove(), 300); }, 2500);
+}
+
+// ─── KEYBOARD ───
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal(); document.getElementById('ctxMenu').style.display = 'none'; }
+  if ((e.metaKey || e.ctrlKey) && e.key === 's' && editingFile) { e.preventDefault(); saveEditor(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'n') { e.preventDefault(); showModal('newFile'); }
+});
+
+init();
+</script>
+</body>
+</html>
